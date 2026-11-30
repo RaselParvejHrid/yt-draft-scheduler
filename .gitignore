@@ -1,27 +1,59 @@
 
-# Python
+# Python virtual environment
+.venv/
+venv/
+env/
+
+# Python cache and compiled files
 __pycache__/
 *.py[cod]
+*$py.class
+
+# Python packaging and build artifacts
 *.egg-info/
-.venv/
-dist/
 build/
+dist/
+.eggs/
+wheels/
+
+# Test and coverage artifacts
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# IDE and editor settings
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
 
 # Environment variables and secrets
 .env
 .env.*
 !.env.example
-
 secrets/
+*.pem
+*.key
+
+# OAuth credentials and tokens
 token.json
 client_secret.json
 
-# Local data and generated files
+# Application runtime data
 data/
 logs/
+*.log
 
-# IDE and operating system
-.vscode/
-.idea/
-.DS_Store
-Thumbs.db
+# Temporary files
+*.tmp
+*.bak
+*.old
+
+# Local directory reports
+directory_structure.txt

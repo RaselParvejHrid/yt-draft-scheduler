@@ -1,0 +1,14 @@
+{
+    "timezone": "Asia/Dhaka",
+    "publishing_days": [
+        0,
+        2,
+        4
+    ],
+    "publishing_time": "19:00",
+    "default_disclosures": {
+        "paid_promotion": false,
+        "ai_assistance_used": true,
+        "contains_synthetic_media": true
+    }
+}
