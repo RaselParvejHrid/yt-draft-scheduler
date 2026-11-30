@@ -34,12 +34,9 @@ The Python version should satisfy the requirement in `pyproject.toml`.
 Open a terminal and run:
 
 ``` bash
-git clone https://github.com/RaselParvejHrid/yt-draft-scheduler
-cd Curiousee-Scheduler
+git clone https://github.com/RaselParvejHrid/yt-draft-scheduler.git
+cd yt-draft-scheduler
 ```
-
-Replace `https://github.com/RaselParvejHrid/yt-draft-scheduler` with the repository's actual GitHub
-clone URL.
 
 ### Option B --- Download ZIP
 
