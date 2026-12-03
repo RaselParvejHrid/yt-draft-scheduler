@@ -11,7 +11,10 @@ SOURCE_DIRECTORY = PROJECT_ROOT / "src"
 
 sys.path.insert(0, str(SOURCE_DIRECTORY))
 
-from curiousee_scheduler.validation import _get_expected_metadata
+from curiousee_scheduler.validation import (
+    _get_expected_metadata,
+    validate_structure,
+)
 
 
 def make_test_entry():

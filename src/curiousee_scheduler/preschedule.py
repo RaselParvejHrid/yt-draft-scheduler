@@ -2,7 +2,7 @@
 """Build a read-only, editable YouTube preschedule file."""
 
 import json
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -41,6 +41,7 @@ def load_publishing_config() -> dict:
         timezone = ZoneInfo(config["timezone"])
         days = config["publishing_days"]
         publish_time = time.fromisoformat(config["publishing_time"])
+        schedule_after = config["schedule_after"]
     except KeyError as error:
         raise ValueError(
             f"Missing publishing configuration field: {error.args[0]}"
@@ -65,6 +66,28 @@ def load_publishing_config() -> dict:
     if publish_time.second or publish_time.microsecond:
         raise ValueError("Publishing time must use minute precision.")
 
+    # schedule_after is required as a configuration key, but its value
+    # may be null to preserve the original automatic scheduling behavior.
+    schedule_after_date = None
+
+    if schedule_after is not None:
+        if not isinstance(schedule_after, str):
+            raise ValueError(
+                "schedule_after must be null or a date in YYYY-MM-DD format."
+            )
+
+        try:
+            schedule_after_date = date.fromisoformat(schedule_after)
+        except ValueError as error:
+            raise ValueError(
+                "schedule_after must use YYYY-MM-DD format."
+            ) from error
+
+        if schedule_after_date.isoformat() != schedule_after:
+            raise ValueError(
+                "schedule_after must use YYYY-MM-DD format."
+            )
+
     disclosures = config.get("default_disclosures")
 
     if not isinstance(disclosures, dict):
@@ -84,6 +107,7 @@ def load_publishing_config() -> dict:
         **config,
         "_timezone_object": timezone,
         "_time_object": publish_time,
+        "_schedule_after_date": schedule_after_date,
     }
 
 
@@ -115,10 +139,13 @@ def find_available_slots(
     now: datetime | None = None,
 ) -> list[datetime]:
     """
-    Find available publishing slots after the latest scheduled video.
+    Find available publishing slots.
 
-    Existing scheduled publications are treated as the starting boundary.
-    Drafts are assigned only to slots strictly later than that boundary.
+    If schedule_after is configured, search from that date inclusively,
+    skipping occupied slots.
+
+    Otherwise, preserve the existing behavior of searching after the
+    latest already-scheduled publication.
     """
 
     if type(number_of_slots) is not int or number_of_slots < 0:
@@ -130,6 +157,7 @@ def find_available_slots(
     timezone = config["_timezone_object"]
     publish_time = config["_time_object"]
     publishing_days = set(config["publishing_days"])
+    schedule_after = config.get("_schedule_after_date")
 
     if now is None:
         now = datetime.now(timezone)
@@ -138,7 +166,10 @@ def find_available_slots(
     else:
         now = now.astimezone(timezone)
 
-    occupied_slots = set()
+    # A calendar date is occupied as soon as any video has a
+    # scheduled publication timestamp on that date. The clock time
+    # does not matter: one video maximum per local calendar date.
+    occupied_dates = set()
     latest_scheduled = None
 
     for video in scheduled_videos:
@@ -161,7 +192,7 @@ def find_available_slots(
             timezone,
         ).replace(second=0, microsecond=0)
 
-        occupied_slots.add(local_time)
+        occupied_dates.add(local_time.date())
 
         if (
             latest_scheduled is None
@@ -169,14 +200,20 @@ def find_available_slots(
         ):
             latest_scheduled = local_time
 
-    # Never start before today or before the latest scheduled publication.
+    # Determine the earliest candidate date.
     candidate_date = now.date()
 
-    if (
-        latest_scheduled is not None
-        and latest_scheduled.date() > candidate_date
-    ):
-        candidate_date = latest_scheduled.date()
+    if schedule_after is not None:
+        # Manual mode: schedule_after is inclusive.
+        # The latest scheduled publication is not a boundary.
+        candidate_date = max(candidate_date, schedule_after)
+
+    elif latest_scheduled is not None:
+        # Automatic mode: preserve the original behavior.
+        candidate_date = max(
+            candidate_date,
+            latest_scheduled.date(),
+        )
 
     available = []
 
@@ -190,11 +227,15 @@ def find_available_slots(
             )
 
             is_after_now = candidate > now
+
+            # Apply the latest-publication boundary only in automatic mode.
             is_after_latest = (
-                latest_scheduled is None
+                schedule_after is not None
+                or latest_scheduled is None
                 or candidate > latest_scheduled
             )
-            is_unoccupied = candidate not in occupied_slots
+
+            is_unoccupied = candidate.date() not in occupied_dates
 
             if is_after_now and is_after_latest and is_unoccupied:
                 available.append(candidate)
@@ -382,6 +423,7 @@ def generate_preschedule(
         },
         "schedule": {
             "timezone": config["timezone"],
+            "schedule_after": config["schedule_after"],
             "publishing_days": config["publishing_days"],
             "publishing_time": config["publishing_time"],
             "latest_existing_scheduled_publication": (

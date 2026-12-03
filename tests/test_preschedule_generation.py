@@ -4,7 +4,7 @@
 import json
 import tempfile
 import unittest
-from datetime import datetime, time
+from datetime import date, datetime, time
 from pathlib import Path
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
@@ -23,6 +23,7 @@ class TestPrescheduleGeneration(unittest.TestCase):
 
         self.config = {
             "timezone": "Asia/Dhaka",
+            "schedule_after": None,
             "publishing_days": [0, 2, 4],
             "publishing_time": "19:00",
             "default_disclosures": {
@@ -32,6 +33,7 @@ class TestPrescheduleGeneration(unittest.TestCase):
             },
             "_timezone_object": self.timezone,
             "_time_object": time(19, 0),
+            "_schedule_after_date": None,
         }
 
         self.draft_video = {
@@ -468,6 +470,182 @@ class TestPrescheduleGeneration(unittest.TestCase):
                     ),
                 ],
             },
+        )
+
+
+    def test_schedule_after_overrides_latest_scheduled_boundary(self):
+        """Manual mode can schedule before a later existing publication."""
+
+        self.config["publishing_days"] = [0, 1, 2, 3, 4, 5, 6]
+        self.config["schedule_after"] = "2026-12-05"
+        self.config["_schedule_after_date"] = date(2026, 12, 5)
+
+        scheduled = [
+            self._scheduled_video(
+                "LATER",
+                "2027-03-01T19:00:00+06:00",
+            )
+        ]
+
+        now = datetime(
+            2026, 12, 3, 12, 0,
+            tzinfo=self.timezone,
+        )
+
+        slots = preschedule.find_available_slots(
+            4,
+            scheduled,
+            self.config,
+            now=now,
+        )
+
+        expected = [
+            datetime(2026, 12, 5, 19, 0, tzinfo=self.timezone),
+            datetime(2026, 12, 6, 19, 0, tzinfo=self.timezone),
+            datetime(2026, 12, 7, 19, 0, tzinfo=self.timezone),
+            datetime(2026, 12, 8, 19, 0, tzinfo=self.timezone),
+        ]
+
+        self.assertEqual(slots, expected)
+
+    def test_schedule_after_skips_occupied_slots(self):
+        """Manual mode skips existing publications but uses other days."""
+
+        self.config["publishing_days"] = [0, 1, 2, 3, 4, 5, 6]
+        self.config["schedule_after"] = "2026-12-05"
+        self.config["_schedule_after_date"] = date(2026, 12, 5)
+
+        scheduled = [
+            self._scheduled_video(
+                "MONDAY",
+                "2026-12-07T19:00:00+06:00",
+            ),
+            self._scheduled_video(
+                "WEDNESDAY",
+                "2026-12-09T19:00:00+06:00",
+            ),
+        ]
+
+        now = datetime(
+            2026, 12, 3, 12, 0,
+            tzinfo=self.timezone,
+        )
+
+        slots = preschedule.find_available_slots(
+            5,
+            scheduled,
+            self.config,
+            now=now,
+        )
+
+        expected = [
+            datetime(2026, 12, 5, 19, 0, tzinfo=self.timezone),
+            datetime(2026, 12, 6, 19, 0, tzinfo=self.timezone),
+            datetime(2026, 12, 8, 19, 0, tzinfo=self.timezone),
+            datetime(2026, 12, 10, 19, 0, tzinfo=self.timezone),
+            datetime(2026, 12, 11, 19, 0, tzinfo=self.timezone),
+        ]
+
+        self.assertEqual(slots, expected)
+
+    def test_scheduled_video_occupies_entire_calendar_date(self):
+        """A scheduled video blocks its date even at another clock time."""
+
+        self.config["publishing_days"] = [0, 1, 2, 3, 4, 5, 6]
+
+        scheduled = [
+            self._scheduled_video(
+                "EARLIER",
+                "2026-12-03T10:00:00+06:00",
+            )
+        ]
+
+        now = datetime(
+            2026, 12, 3, 12, 0,
+            tzinfo=self.timezone,
+        )
+
+        slots = preschedule.find_available_slots(
+            2,
+            scheduled,
+            self.config,
+            now=now,
+        )
+
+        self.assertEqual(
+            slots,
+            [
+                datetime(2026, 12, 4, 19, 0, tzinfo=self.timezone),
+                datetime(2026, 12, 5, 19, 0, tzinfo=self.timezone),
+            ],
+        )
+        self.assertNotIn(
+            date(2026, 12, 3),
+            {slot.date() for slot in slots},
+        )
+
+    def test_manual_schedule_after_skips_whole_occupied_date(self):
+        """Manual mode also treats a date as occupied at every time."""
+
+        self.config["publishing_days"] = [0, 1, 2, 3, 4, 5, 6]
+        self.config["schedule_after"] = "2026-12-05"
+        self.config["_schedule_after_date"] = date(2026, 12, 5)
+
+        scheduled = [
+            self._scheduled_video(
+                "ALREADY_BOOKED",
+                "2026-12-06T08:30:00+06:00",
+            )
+        ]
+
+        now = datetime(
+            2026, 12, 3, 12, 0,
+            tzinfo=self.timezone,
+        )
+
+        slots = preschedule.find_available_slots(
+            3,
+            scheduled,
+            self.config,
+            now=now,
+        )
+
+        self.assertEqual(
+            slots,
+            [
+                datetime(2026, 12, 5, 19, 0, tzinfo=self.timezone),
+                datetime(2026, 12, 7, 19, 0, tzinfo=self.timezone),
+                datetime(2026, 12, 8, 19, 0, tzinfo=self.timezone),
+            ],
+        )
+
+    def test_past_schedule_after_never_schedules_in_the_past(self):
+        """A past manual date is superseded by the current date."""
+
+        self.config["publishing_days"] = [0, 1, 2, 3, 4, 5, 6]
+        self.config["schedule_after"] = "2026-11-01"
+        self.config["_schedule_after_date"] = date(2026, 11, 1)
+
+        now = datetime(
+            2026, 12, 3, 12, 0,
+            tzinfo=self.timezone,
+        )
+
+        slots = preschedule.find_available_slots(
+            1,
+            [],
+            self.config,
+            now=now,
+        )
+
+        self.assertEqual(
+            slots,
+            [
+                datetime(
+                    2026, 12, 3, 19, 0,
+                    tzinfo=self.timezone,
+                )
+            ],
         )
 
 

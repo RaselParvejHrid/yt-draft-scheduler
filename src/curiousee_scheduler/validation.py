@@ -357,6 +357,7 @@ def validate_structure(
 
     video_ids: list[str] = []
     slots: list[str] = []
+    publication_dates: list[str] = []
     sequence_numbers: list[int] = []
 
     try:
@@ -544,6 +545,7 @@ def validate_structure(
                     )
 
                 slots.append(local_time.isoformat())
+                publication_dates.append(local_time.date().isoformat())
 
             except ValueError as error:
                 errors.append(
@@ -624,11 +626,20 @@ def validate_structure(
             )
 
     # Detect duplicate publication slots.
+    # The stricter rule is one video per local calendar date, even if
+    # two proposed timestamps on that date have different clock times.
 
     for slot, count in Counter(slots).items():
         if count > 1:
             errors.append(
                 f"Multiple videos are assigned to the same slot: {slot}."
+            )
+
+    for publication_date, count in Counter(publication_dates).items():
+        if count > 1:
+            errors.append(
+                "Only one video may be scheduled per calendar date. "
+                f"Duplicate publication date: {publication_date}."
             )
 
     # Duplicate sequence numbers are warnings, not errors.
@@ -751,7 +762,7 @@ def validate_against_youtube(
     )
 
     timezone_name = document["schedule"]["timezone"]
-    occupied_slots: set[str] = set()
+    occupied_dates: set[str] = set()
 
     for video in other_videos:
         status = (
@@ -768,11 +779,11 @@ def validate_against_youtube(
 
         if publish_at:
             try:
-                occupied_slots.add(
+                occupied_dates.add(
                     _parse_datetime(
                         publish_at,
                         timezone_name,
-                    ).isoformat()
+                    ).date().isoformat()
                 )
 
             except ValueError:
@@ -894,15 +905,16 @@ def validate_against_youtube(
 
         if intended:
             try:
-                normalized_slot = _parse_datetime(
+                proposed_date = _parse_datetime(
                     intended,
                     timezone_name,
-                ).isoformat()
+                ).date().isoformat()
 
-                if normalized_slot in occupied_slots:
+                if proposed_date in occupied_dates:
                     errors.append(
-                        f"{video_id}: proposed publication slot is "
-                        "already occupied by another scheduled video."
+                        f"{video_id}: proposed publication date "
+                        "is already occupied by another scheduled video. "
+                        "Only one video may be scheduled per calendar date."
                     )
 
             except ValueError:

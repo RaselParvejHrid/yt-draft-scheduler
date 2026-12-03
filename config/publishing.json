@@ -1,9 +1,14 @@
 {
     "timezone": "Asia/Dhaka",
+    "schedule_after": "2026-12-04",
     "publishing_days": [
         0,
+        1,
         2,
-        4
+        3,
+        4,
+        5,
+        6
     ],
     "publishing_time": "19:00",
     "default_disclosures": {
