@@ -12,6 +12,7 @@ from curiousee_scheduler.journal import (
 )
 from curiousee_scheduler.preschedule import generate_preschedule
 from curiousee_scheduler.reports import write_scheduling_report
+from curiousee_scheduler.scheduled_time import set_scheduled_videos_to_8pm
 from curiousee_scheduler.scheduler import (
     SchedulingPreflightError,
     confirm_scheduling,
@@ -478,6 +479,7 @@ def display_menu() -> None:
 
     print("1. Prepare Preschedule")
     print("2. Schedule Videos")
+    print("3. Set Scheduled Videos to 8:00 PM")
     print("0. Exit")
 
     print("=" * 48)
@@ -502,12 +504,15 @@ def main() -> None:
             elif choice == "2":
                 schedule_videos_operation()
 
+            elif choice == "3":
+                set_scheduled_videos_to_8pm()
+
             elif choice == "0":
                 print("\nExiting Curiousee Scheduler.")
                 break
 
             else:
-                print("\nInvalid selection. Choose 1, 2, or 0.")
+                print("\nInvalid selection. Choose 1, 2, 3, or 0.")
 
         except KeyboardInterrupt:
             print("\n\nOperation interrupted by the user.")
